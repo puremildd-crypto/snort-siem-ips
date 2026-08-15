@@ -1,0 +1,18 @@
+# Logs and temp files
+fb.txt
+ps.txt
+*.log
+
+# OS/System files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDEs and editors
+.vscode/
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.swp

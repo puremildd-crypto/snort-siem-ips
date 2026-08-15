@@ -1,0 +1,96 @@
+services:
+  victim_ssh:
+    build: ./victim
+    container_name: victim_ssh
+    privileged: true             
+    cap_add:
+      - NET_ADMIN
+    networks:
+      - ta_net
+    volumes:
+      - logs:/var/log/shared
+
+  attacker:
+    build: ./attacker
+    container_name: attacker
+    networks:
+      - ta_net
+    volumes:
+      - ./attacker/wordlists:/wordlists 
+    depends_on:
+      - victim_ssh
+
+  attacker2:
+    build: ./attacker
+    container_name: attacker2
+    networks:
+      - ta_net
+    volumes:
+      - ./attacker/wordlists:/wordlists 
+    depends_on:
+      - victim_ssh
+
+  snort:
+    build: ./snort
+    container_name: snort
+    privileged: true
+    network_mode: "service:victim_ssh"
+    command: >
+      bash -c "iptables -I INPUT -p tcp -j NFQUEUE --queue-num 0 && iptables -I INPUT -p icmp -j NFQUEUE --queue-num 0 && snort -Q -c /etc/snort/snort.conf -l /var/log/snort"
+    cap_add: 
+      - NET_ADMIN 
+      - NET_RAW
+    volumes:
+      - logs:/var/log/snort
+      - ./snort/snort.conf:/etc/snort/snort.conf
+      - ./snort/local.rules:/etc/snort/rules/local.rules
+    depends_on:
+      - victim_ssh
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.11.0
+    container_name: elasticsearch
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - ES_JAVA_OPTS=-Xms512m -Xmx512m
+    networks:
+      - ta_net
+
+  logstash:
+    image: docker.elastic.co/logstash/logstash:8.11.0
+    container_name: logstash
+    volumes:
+      - ./logstash/logstash.conf:/usr/share/logstash/pipeline/logstash.conf
+    networks:
+      - ta_net
+    depends_on:
+      - elasticsearch
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.11.0
+    container_name: kibana
+    ports:
+      - "5601:5601"
+    networks:
+      - ta_net
+    depends_on:
+      - elasticsearch
+
+  filebeat:
+    build: ./filebeat
+    container_name: filebeat
+    user: root
+    command: ["filebeat", "-e", "--strict.perms=false"]
+    volumes:
+      - logs:/var/log/snort
+      - ./filebeat/filebeat.yml:/usr/share/filebeat/filebeat.yml:ro
+    networks:
+      - ta_net
+
+networks:
+  ta_net:
+    driver: bridge
+
+volumes:
+  logs:
